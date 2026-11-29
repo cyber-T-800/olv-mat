@@ -199,6 +199,22 @@ public class AdminController {
         return "redirect:/admin";
     }
 
+    @GetMapping("/admin/tickets/export")
+    public ResponseEntity<byte[]> exportTickets() {
+        UUID eventId = eventService.findSelected().orElseThrow().getId();
+        List<TicketEntity> tickets = ticketRepository.findAllByEventId(eventId);
+
+        StringBuilder csv = new StringBuilder("\uFEFFMeno,Email\r\n");
+        tickets.forEach(ticket -> csv
+                .append(csvCell(ticket.getMeno())).append(',')
+                .append(csvCell(ticket.getEmail())).append("\r\n"));
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"listky.csv\"")
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(csv.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
     @GetMapping("/admin/volunteers")
     public String volunteers(ModelMap model,
                              @RequestHeader(required = false, defaultValue = "false", name = "HX-request") boolean hxRequest,

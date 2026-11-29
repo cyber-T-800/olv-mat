@@ -57,6 +57,10 @@
     <p>Použité / Zaplatené / Celkovo: <strong
             th:text="${pocetPouzite + '/' + pocetZaplatene + '/' + pocetCelkovo}">20/50/120</strong></p>
 
+    <a class="button button-large" href="/admin/tickets/export">
+        Exportovať všetky lístky do CSV
+    </a>
+
     <table id="reservations">
         <colgroup>
             <col style="width: 175px">
