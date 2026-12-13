@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="sk" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Štatistiky predaja</title>
+    <link rel="stylesheet" href="/stylesheet.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        body { padding: 1.5rem; }
+
+        .stats-page {
+            width: min(100%, 1000px);
+            --series-1: #2a78d6;
+            --series-2: #eb6834;
+            --text-secondary: #52514e;
+            --grid: #e4e3df;
+        }
+
+        .page-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .page-header h1 { margin: 0; text-align: left; }
+
+        .filters {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .filters label { margin: 0; font-size: 0.9rem; color: var(--text-secondary); }
+        .filters input, .filters select {
+            display: block;
+            margin-top: 0.25rem;
+            padding: 0.45rem;
+            border-radius: 10px;
+            border: 1px solid #afafaf;
+            font: inherit;
+        }
+
+        .tiles {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .tile {
+            background: #fff;
+            border-radius: 12px;
+            padding: 1rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+        .tile .label { font-size: 0.85rem; color: var(--text-secondary); }
+        .tile .value { font-size: 1.8rem; font-weight: bold; margin-top: 0.25rem; }
+
+        .card {
+            background: #fff;
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+            margin-bottom: 1.5rem;
+        }
+        .card h2 { text-align: left; margin: 0 0 0.75rem; font-size: 1.15rem; }
+        .card-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+        }
+        .legend { display: flex; gap: 1rem; font-size: 0.85rem; color: var(--text-secondary); }
+        .legend i {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            margin-right: 0.35rem;
+            vertical-align: -1px;
+        }
+        .chart-box { position: relative; height: 340px; }
+        .chart-box.pie { height: 360px; }
+
+        .empty { color: var(--text-secondary); text-align: center; padding: 2rem 0; }
+
+        details summary { cursor: pointer; color: var(--text-secondary); margin-top: 0.75rem; }
+        table.stats-table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+        table.stats-table th, table.stats-table td {
+            padding: 0.35rem 0.5rem;
+            border-bottom: 1px solid var(--grid);
+            text-align: left;
+        }
+        table.stats-table td.num, table.stats-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    </style>
+</head>
+<body>
+<div class="obal stats-page">
+    <div class="page-header">
+        <h1>Štatistiky predaja</h1>
+        <div>
+            <a class="button" href="/admin/products">Produkty</a>
+            <a class="button" href="/admin">Späť</a>
+        </div>
+    </div>
+    <p th:text="${eventName}" style="margin-bottom: 1rem; color: #52514e">Event</p>
+
+    <form class="filters" id="filters">
+        <label>Od
+            <input type="datetime-local" id="from" th:value="${defaultFrom}" required>
+        </label>
+        <label>Do
+            <input type="datetime-local" id="to" th:value="${defaultTo}" required>
+        </label>
+        <label>Typ
+            <select id="type">
+                <option value="">Všetko</option>
+                <option value="BAR">Bar</option>
+                <option value="JEDLO">Občerstvenie</option>
+            </select>
+        </label>
+        <button type="submit" class="button-small">Zobraziť</button>
+        <button type="button" class="button-small" id="reset">Predvolený čas</button>
+    </form>
+
+    <div class="tiles">
+        <div class="tile"><div class="label">Predané kusy</div><div class="value" id="tile-count">–</div></div>
+        <div class="tile"><div class="label">Tržba</div><div class="value" id="tile-sum">–</div></div>
+        <div class="tile"><div class="label">Najpredávanejší</div><div class="value" id="tile-top" style="font-size: 1.2rem">–</div></div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <h2>Predané produkty (ks)</h2>
+            <div class="legend">
+                <span><i style="background: #2a78d6"></i>Bar</span>
+                <span><i style="background: #eb6834"></i>Občerstvenie</span>
+            </div>
+        </div>
+        <div class="chart-box" id="box-products"><canvas id="chart-products"></canvas></div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <h2>Predaj v čase</h2>
+            <label style="margin: 0; font-size: 0.9rem">Interval
+                <select id="bucket">
+                    <option value="15">15 min</option>
+                    <option value="30">30 min</option>
+                    <option value="60">1 hod</option>
+                </select>
+            </label>
+        </div>
+        <div class="chart-box" id="box-time"><canvas id="chart-time"></canvas></div>
+    </div>
+
+    <div class="card">
+        <h2>Tržba podľa produktov (€)</h2>
+        <div class="chart-box pie" id="box-sum"><canvas id="chart-sum"></canvas></div>
+        <details>
+            <summary>Tabuľka</summary>
+            <table class="stats-table">
+                <thead><tr><th>Produkt</th><th>Typ</th><th class="num">Ks</th><th class="num">Cena</th><th class="num">Tržba</th></tr></thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </details>
+    </div>
+</div>
+
+<script th:inline="javascript">
+    const DEFAULT_FROM = /*[[${defaultFrom}]]*/ '2026-01-01T20:00';
+    const DEFAULT_TO = /*[[${defaultTo}]]*/ '2026-01-02T05:00';
+
+    // validovaná kategorická paleta (pevné poradie), 8. slot = "Ostatné"
+    const PALETTE = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6'];
+    const OTHER_COLOR = '#a3a29c';
+    const TYPE_COLORS = {BAR: '#2a78d6', JEDLO: '#eb6834'};
+    const TYPE_LABELS = {BAR: 'Bar', JEDLO: 'Občerstvenie'};
+
+    const eur = new Intl.NumberFormat('sk-SK', {style: 'currency', currency: 'EUR'});
+    const timeFmt = new Intl.DateTimeFormat('sk-SK', {hour: '2-digit', minute: '2-digit'});
+
+    Chart.defaults.font.family = 'sans-serif';
+    Chart.defaults.color = '#52514e';
+    Chart.defaults.plugins.tooltip.padding = 10;
+
+    let sales = [];
+    const charts = {};
+
+    function aggregateByProduct(rows) {
+        const map = new Map();
+        rows.forEach(s => {
+            let p = map.get(s.productId);
+            if (!p) {
+                p = {id: s.productId, title: s.title, type: s.type, price: Number(s.price || 0), count: 0, sum: 0};
+                map.set(s.productId, p);
+            }
+            p.count++;
+            p.sum += Number(s.price || 0);
+        });
+        return [...map.values()];
+    }
+
+    function destroy(name) {
+        if (charts[name]) { charts[name].destroy(); delete charts[name]; }
+    }
+
+    function showEmpty(boxId, canvasId, empty) {
+        const box = document.getElementById(boxId);
+        let msg = box.querySelector('.empty');
+        if (empty) {
+            if (!msg) {
+                msg = document.createElement('div');
+                msg.className = 'empty';
+                msg.textContent = 'Žiadne predaje v zvolenom čase.';
+                box.appendChild(msg);
+            }
+            document.getElementById(canvasId).style.display = 'none';
+        } else {
+            if (msg) msg.remove();
+            document.getElementById(canvasId).style.display = '';
+        }
+    }
+
+    function renderProducts(products) {
+        destroy('products');
+        showEmpty('box-products', 'chart-products', products.length === 0);
+        if (!products.length) return;
+
+        const sorted = [...products].sort((a, b) => b.count - a.count);
+        document.getElementById('box-products').style.height = Math.max(200, sorted.length * 34 + 40) + 'px';
+
+        charts.products = new Chart(document.getElementById('chart-products'), {
+            type: 'bar',
+            data: {
+                labels: sorted.map(p => p.title),
+                datasets: [{
+                    label: 'Predané kusy',
+                    data: sorted.map(p => p.count),
+                    backgroundColor: sorted.map(p => TYPE_COLORS[p.type] || PALETTE[0]),
+                    borderRadius: 4,
+                    borderSkipped: 'start',
+                    maxBarThickness: 22,
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {display: false},
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => {
+                                const p = sorted[ctx.dataIndex];
+                                return `${p.count} ks · ${eur.format(p.sum)} (${TYPE_LABELS[p.type] || p.type})`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {beginAtZero: true, ticks: {precision: 0}, grid: {color: '#e4e3df'}},
+                    y: {grid: {display: false}}
+                }
+            }
+        });
+    }
+
+    function renderTime(rows) {
+        destroy('time');
+        showEmpty('box-time', 'chart-time', rows.length === 0);
+        if (!rows.length) return;
+
+        const bucketMs = Number(document.getElementById('bucket').value) * 60000;
+        const from = new Date(document.getElementById('from').value).getTime();
+        const to = new Date(document.getElementById('to').value).getTime();
+        const start = Math.floor(from / bucketMs) * bucketMs;
+        const n = Math.max(1, Math.ceil((to - start) / bucketMs));
+
+        const types = [...new Set(rows.map(s => s.type))].sort();
+        const counts = Object.fromEntries(types.map(t => [t, new Array(n).fill(0)]));
+        const sums = new Array(n).fill(0);
+        rows.forEach(s => {
+            const i = Math.floor((new Date(s.createdAt).getTime() - start) / bucketMs);
+            if (i >= 0 && i < n) {
+                counts[s.type][i]++;
+                sums[i] += Number(s.price || 0);
+            }
+        });
+        const labels = Array.from({length: n}, (_, i) => timeFmt.format(new Date(start + i * bucketMs)));
+
+        charts.time = new Chart(document.getElementById('chart-time'), {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: types.map(t => ({
+                    label: TYPE_LABELS[t] || t,
+                    data: counts[t],
+                    backgroundColor: TYPE_COLORS[t] || OTHER_COLOR,
+                    borderColor: '#ffffff',
+                    borderWidth: {top: 2},
+                    borderRadius: 4,
+                    borderSkipped: 'start',
+                }))
+            },
+            options: {
+                maintainAspectRatio: false,
+                interaction: {mode: 'index', intersect: false},
+                plugins: {
+                    legend: {display: types.length > 1, position: 'top', align: 'start',
+                        labels: {boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 3}},
+                    tooltip: {
+                        callbacks: {
+                            title: items => {
+                                const i = items[0].dataIndex;
+                                return `${labels[i]} – ${timeFmt.format(new Date(start + (i + 1) * bucketMs))}`;
+                            },
+                            label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y} ks`,
+                            footer: items => `Tržba: ${eur.format(sums[items[0].dataIndex])}`
+                        }
+                    }
+                },
+                scales: {
+                    x: {stacked: true, grid: {display: false}, ticks: {autoSkip: true, maxRotation: 0}},
+                    y: {stacked: true, beginAtZero: true, ticks: {precision: 0}, grid: {color: '#e4e3df'},
+                        title: {display: true, text: 'ks'}}
+                }
+            }
+        });
+    }
+
+    function renderSum(products) {
+        destroy('sum');
+        const withRevenue = [...products].filter(p => p.sum > 0).sort((a, b) => b.sum - a.sum);
+        showEmpty('box-sum', 'chart-sum', withRevenue.length === 0);
+        if (!withRevenue.length) return;
+
+        // max 7 farebných výsekov, zvyšok spadne do "Ostatné"
+        let slices = withRevenue;
+        if (withRevenue.length > PALETTE.length) {
+            const head = withRevenue.slice(0, PALETTE.length - 1);
+            const rest = withRevenue.slice(PALETTE.length - 1);
+            slices = [...head, {
+                title: `Ostatné (${rest.length})`,
+                sum: rest.reduce((a, p) => a + p.sum, 0),
+                count: rest.reduce((a, p) => a + p.count, 0),
+                other: true
+            }];
+        }
+        const total = slices.reduce((a, p) => a + p.sum, 0);
+
+        charts.sum = new Chart(document.getElementById('chart-sum'), {
+            type: 'doughnut',
+            data: {
+                labels: slices.map(p => p.title),
+                datasets: [{
+                    data: slices.map(p => p.sum),
+                    backgroundColor: slices.map((p, i) => p.other ? OTHER_COLOR : PALETTE[i]),
+                    borderColor: '#ffffff',
+                    borderWidth: 2,
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                cutout: '55%',
+                plugins: {
+                    legend: {
+                        position: 'right',
+                        labels: {
+                            boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 3,
+                            generateLabels: chart => {
+                                const base = Chart.overrides.doughnut.plugins.legend.labels.generateLabels(chart);
+                                return base.map((l, i) => ({
+                                    ...l,
+                                    text: `${slices[i].title} – ${eur.format(slices[i].sum)} (${Math.round(slices[i].sum / total * 100)} %)`
+                                }));
+                            }
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => {
+                                const p = slices[ctx.dataIndex];
+                                return `${eur.format(p.sum)} · ${p.count} ks · ${(p.sum / total * 100).toFixed(1)} %`;
+                            }
+                        }
+                    }
+                }
+            },
+            plugins: [{
+                id: 'centerTotal',
+                afterDraw(chart) {
+                    const {ctx} = chart;
+                    const meta = chart.getDatasetMeta(0).data[0];
+                    if (!meta) return;
+                    ctx.save();
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillStyle = '#0b0b0b';
+                    ctx.font = 'bold 18px sans-serif';
+                    ctx.fillText(eur.format(total), meta.x, meta.y - 8);
+                    ctx.fillStyle = '#52514e';
+                    ctx.font = '12px sans-serif';
+                    ctx.fillText('spolu', meta.x, meta.y + 12);
+                    ctx.restore();
+                }
+            }]
+        });
+    }
+
+    function renderTable(products) {
+        const tbody = document.getElementById('table-body');
+        tbody.innerHTML = '';
+        [...products].sort((a, b) => b.sum - a.sum || b.count - a.count).forEach(p => {
+            const tr = document.createElement('tr');
+            [p.title, TYPE_LABELS[p.type] || p.type].forEach(v => {
+                const td = document.createElement('td');
+                td.textContent = v;
+                tr.appendChild(td);
+            });
+            [p.count, eur.format(p.price), eur.format(p.sum)].forEach(v => {
+                const td = document.createElement('td');
+                td.className = 'num';
+                td.textContent = v;
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+    }
+
+    function render() {
+        const type = document.getElementById('type').value;
+        const rows = type ? sales.filter(s => s.type === type) : sales;
+        const products = aggregateByProduct(rows);
+
+        const total = products.reduce((a, p) => a + p.sum, 0);
+        const top = [...products].sort((a, b) => b.count - a.count)[0];
+        document.getElementById('tile-count').textContent = rows.length;
+        document.getElementById('tile-sum').textContent = eur.format(total);
+        document.getElementById('tile-top').textContent = top ? `${top.title} (${top.count} ks)` : '–';
+
+        renderProducts(products);
+        renderTime(rows);
+        renderSum(products);
+        renderTable(products);
+    }
+
+    async function load() {
+        const from = document.getElementById('from').value;
+        const to = document.getElementById('to').value;
+        if (!from || !to) return;
+        if (from >= to) {
+            alert('Čas "Od" musí byť pred časom "Do".');
+            return;
+        }
+        const params = new URLSearchParams({from, to});
+        const response = await fetch('/admin/statistiky/data?' + params);
+        if (!response.ok) {
+            alert('Nepodarilo sa načítať dáta.');
+            return;
+        }
+        sales = await response.json();
+        render();
+    }
+
+    document.getElementById('filters').addEventListener('submit', e => { e.preventDefault(); load(); });
+    document.getElementById('reset').addEventListener('click', () => {
+        document.getElementById('from').value = DEFAULT_FROM;
+        document.getElementById('to').value = DEFAULT_TO;
+        load();
+    });
+    document.getElementById('type').addEventListener('change', render);
+    document.getElementById('bucket').addEventListener('change', render);
+
+    load();
+</script>
+</body>
+</html>
