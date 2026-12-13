@@ -100,6 +100,11 @@ public class ReservationController {
         return "potvrdenie";
     }
 
+    @GetMapping("/mapa")
+    public String mapa() {
+        return "mapa";
+    }
+
     @GetMapping("/ticket/{id}")
     public String skontrolujRezervaciu(@PathVariable("id") String id, @RequestParam(value = "securityKey", required = false) String securityKey, ModelMap model) {
         if (id == null || id.isBlank() || securityKey == null || securityKey.isBlank()) {

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="sk">
+<body>
+<!-- Interaktívna 3D mapa budovy. Použitie: <div th:replace="~{fragments/mapa :: mapa}"></div> -->
+<div th:fragment="mapa" class="mapa">
+    <link type="text/css" rel="stylesheet" href="/mapa/mapa.css">
+
+    <div class="mapa-floors"></div>
+    <div class="mapa-canvas">
+        <div class="mapa-info" hidden></div>
+    </div>
+    <p class="mapa-hint-text">Ťahaním otáčaš, kolieskom / dvoma prstami približuješ. Klikni na miestnosť.</p>
+
+    <input type="text" class="mapa-search" placeholder="Hľadať miestnosť (napr. bar, toalety, šatňa)…"
+           autocomplete="off">
+    <ul class="mapa-list"></ul>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script type="module" src="/mapa/mapa.js"></script>
+</div>
+</body>
+</html>
