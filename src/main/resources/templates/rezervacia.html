@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="sk">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="sk">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,7 +9,9 @@
 
 <body>
 <div class="obal">
-
+    <div sec:authorize="hasAnyAuthority('ADMIN', 'SUPERADMIN')" style="text-align: right;">
+        <a href="/admin" class="button">Admin stránka</a>
+    </div>
 
     <div id="duplicita-warning" th:if="${duplicitaError}" class="modal">
         <div class="modal-box">

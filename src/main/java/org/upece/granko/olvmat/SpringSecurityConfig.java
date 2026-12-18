@@ -1,6 +1,7 @@
 package org.upece.granko.olvmat;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -16,11 +17,16 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.upece.granko.olvmat.entity.enums.AdminRoleEnum;
 import org.upece.granko.olvmat.service.AdminDetailService;
 
+import java.util.UUID;
+
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
 public class SpringSecurityConfig {
     private final AdminDetailService adminDetailService;
+
+    @Value("${remember.me.key:}")
+    private String rememberMeKey;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -41,6 +47,12 @@ public class SpringSecurityConfig {
                         ex.accessDeniedHandler(accessDeniedHandler())
                 )
                 .userDetailsService(adminDetailService)
+                .rememberMe(remember -> remember
+                        .key(rememberMeKey == null || rememberMeKey.isBlank() ? UUID.randomUUID().toString() : rememberMeKey)
+                        .userDetailsService(adminDetailService)
+                        .alwaysRemember(true)
+                        .tokenValiditySeconds(60 * 60 * 24 * 30)
+                )
                 .logout(LogoutConfigurer::permitAll);
 
         return http.build();
